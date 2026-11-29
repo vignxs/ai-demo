@@ -47,7 +47,14 @@ def load_key():
     if env.exists():
         for line in env.read_text().splitlines():
             if line.startswith("OPENAI_API_KEY="):
-                os.environ["OPENAI_API_KEY"] = line.split("=", 1)[1].strip()
+                os.environ["OPENAI_API_KEY"] = line.split("=", 1)[1].strip().strip('"')
+                return
+    try:  # Streamlit Cloud keeps the key in its Secrets settings
+        key = st.secrets["OPENAI_API_KEY"]
+        if key:
+            os.environ["OPENAI_API_KEY"] = str(key).strip()
+    except Exception:
+        pass
 
 
 def run_tool(name, args):
@@ -123,7 +130,7 @@ if question:
                 s.update(label="Done", state="complete")
         else:
             if not os.environ.get("OPENAI_API_KEY"):
-                st.error("Add OPENAI_API_KEY to ai-demo/.env first.")
+                st.error("Add OPENAI_API_KEY to the app's Secrets (or to ai-demo/.env on your laptop).")
                 st.stop()
             with st.status("Working...", expanded=True) as s:
                 steps, answer = run_agent(question)
