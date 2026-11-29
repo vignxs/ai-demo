@@ -130,7 +130,12 @@ if question:
                 s.update(label="Done", state="complete")
         else:
             if not os.environ.get("OPENAI_API_KEY"):
+                try:
+                    seen = list(st.secrets.keys())
+                except Exception as e:
+                    seen = f"could not read secrets ({type(e).__name__})"
                 st.error("Add OPENAI_API_KEY to the app's Secrets (or to ai-demo/.env on your laptop).")
+                st.caption(f"Secret names this app can see: {seen}")
                 st.stop()
             with st.status("Working...", expanded=True) as s:
                 steps, answer = run_agent(question)
