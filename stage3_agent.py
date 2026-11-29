@@ -58,24 +58,39 @@ def run_tool(name, args):
     return {"error": "unknown tool"}
 
 
+def chat(messages):
+    """Call the OpenAI API with plain urllib (no openai/pydantic package needed)."""
+    import urllib.request
+
+    body = json.dumps({"model": MODEL, "messages": messages, "tools": TOOLS}).encode()
+    req = urllib.request.Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + os.environ["OPENAI_API_KEY"],
+        },
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read())["choices"][0]["message"]
+
+
 def run_agent(question):
     """Returns (steps, answer). steps is a list of (label, detail)."""
-    from openai import OpenAI
-
-    client = OpenAI()
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]
     steps = []
     for _ in range(8):
-        resp = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOLS)
-        msg = resp.choices[0].message
-        if not msg.tool_calls:
-            return steps, msg.content or ""
+        msg = chat(messages)
+        calls = msg.get("tool_calls")
+        if not calls:
+            return steps, msg.get("content") or ""
         messages.append(msg)
-        for call in msg.tool_calls:
-            args = json.loads(call.function.arguments or "{}")
-            out = run_tool(call.function.name, args)
-            steps.append((f"Called {call.function.name}()", json.dumps({"input": args, "output": out}, ensure_ascii=False)))
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(out)})
+        for call in calls:
+            name = call["function"]["name"]
+            args = json.loads(call["function"].get("arguments") or "{}")
+            out = run_tool(name, args)
+            steps.append((f"Called {name}()", json.dumps({"input": args, "output": out}, ensure_ascii=False)))
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(out)})
     return steps, "Stopped after too many steps."
 
 
